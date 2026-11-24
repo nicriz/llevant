@@ -594,3 +594,130 @@ fn cuvmsh_summary_and_meshinfo() {
         assert!(e.to_string().contains("cuvmsh"), "{e}");
     }
 }
+
+/// A weight-window file MCNP wrote (`wwinp/cyl.wwout`): each particle type a
+/// tally, its energy groups the energy bins, and each voxel's value the
+/// lower bound the file gives it (x/r fastest in the file).
+#[test]
+fn weight_windows_on_their_mesh() {
+    let input = fixture("wwinp/cyl.mcnp");
+    let path = fixture("wwinp/cyl.wwout");
+    let m = Model::load(&input, &Options::default(), None).unwrap();
+    assert_eq!(
+        llevant_scene::field::tally_format(&path).unwrap(),
+        Some(Format::Wwinp)
+    );
+    let file = TallyFile::open(&path, None).unwrap();
+    assert_eq!(file.format(), Format::Wwinp);
+    assert!(file.is_current());
+    assert_eq!(file.tallies(), [1, 2]);
+    let s = file.summary();
+    assert_eq!(s.default, Some(1));
+    let n = s.tally(1).unwrap();
+    assert_eq!((n.kind.as_str(), n.cells), ("WWINP:n", 36));
+    assert_eq!(n.axis('e').unwrap().labels, ["< 1e-1 MeV", "1e-1–20 MeV"]);
+    assert!(s.tally(2).unwrap().axes.is_empty(), "photons: one group");
+
+    // The file's values, in its own order.
+    let text = std::fs::read_to_string(&path).unwrap();
+    let nums: Vec<f64> = text
+        .lines()
+        .skip(1)
+        .flat_map(str::split_whitespace)
+        .map(|t| t.parse().unwrap())
+        .collect();
+    // 2 + 6 + 6 + 4 header numbers, 7 + 4 + 7 coarse mesh, then the
+    // neutron energy bounds (2) and 2 × 36 bounds.
+    let neutrons = &nums[18 + 18 + 2..][..72];
+    for group in 0..2 {
+        let choice = TallyChoice {
+            tally: Some(1),
+            energy: Bin::Index(group),
+            ..TallyChoice::default()
+        };
+        let f = tally_field(&m, &file, &choice).unwrap();
+        let Values::Mesh(mesh) = &f.values else {
+            panic!("not a mesh")
+        };
+        assert!(f.name.contains("WW lower bound (n, "), "{}", f.name);
+        for (k, &w) in neutrons[group * 36..][..36].iter().enumerate() {
+            let (i, j, t) = (k % 3, (k / 3) % 4, k / 12);
+            let v = mesh.values[mesh.geometry.index(i, j, t)];
+            if w > 0.0 {
+                assert_eq!(v, w as f32, "group {group}, voxel {k}");
+                // and at the voxel's centre, in the world (origin 5 -3 -40)
+                let c = mesh.geometry.voxel_center(mesh.geometry.index(i, j, t));
+                assert_eq!(mesh.geometry.locate(c), Some(mesh.geometry.index(i, j, t)));
+            } else {
+                assert!(v.is_nan(), "no window is no value");
+            }
+        }
+    }
+    // r = 5 at θ = 0 (+x) from the axis at (5, -3), 11 cm above the
+    // bottom (z = -40), inside cell 1: voxel (r 0, z 0, θ 0), the first value.
+    let f = tally_field(
+        &m,
+        &file,
+        &TallyChoice {
+            energy: Bin::Index(0),
+            ..TallyChoice::default()
+        },
+    )
+    .unwrap();
+    let inside = m.classify_point([10.0, -3.0, -29.0]);
+    assert_eq!(
+        f.value(&m, &inside, [10.0, -3.0, -29.0]),
+        Some(neutrons[0] as f32 as f64)
+    );
+
+    // Photons: one group, so Total is it; the field through `read` too.
+    let p = read(
+        &m,
+        &path,
+        None,
+        &TallyChoice {
+            tally: Some(2),
+            ..TallyChoice::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(p.name, "WW lower bound (p)");
+
+    // What can't be drawn says why.
+    for (choice, why) in [
+        (TallyChoice::default(), "don't add up"),
+        (
+            TallyChoice {
+                energy: Bin::Sum,
+                ..TallyChoice::default()
+            },
+            "don't add up",
+        ),
+        (
+            TallyChoice {
+                energy: Bin::Index(2),
+                ..TallyChoice::default()
+            },
+            "energy group 2 of 2",
+        ),
+        (
+            TallyChoice {
+                tally: Some(9),
+                energy: Bin::Index(0),
+                ..TallyChoice::default()
+            },
+            "1 (n), 2 (p)",
+        ),
+        (
+            TallyChoice {
+                tally: Some(2),
+                error: true,
+                ..TallyChoice::default()
+            },
+            "relative errors",
+        ),
+    ] {
+        let e = tally_field(&m, &file, &choice).unwrap_err().to_string();
+        assert!(e.contains(why), "{e}");
+    }
+}

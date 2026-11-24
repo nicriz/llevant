@@ -52,9 +52,10 @@ against MCNP itself ([how](../mcnp-behaviour.md)).
 | MCNP meshtal (FMESH) | the mesh, exactly as the FMESH card in the input places it, `TR=` included |
 | D1SUNED cuvmsh (`out=cuv`) | each voxel's flux |
 | MCTAL | F4, F6, F7 and F8 cell tallies, per cell or per cell instance |
+| MCNP mesh-based WWINP / WWOUT / WWONE | the lower weight-window bounds of one particle type, energy group and time bin, on the file's rectangular or cylindrical mesh |
 
-Not drawn yet: surface tallies, point detectors, and each cell's own flux inside a
-cuvmsh voxel. Details: [Fields](../guide/cli.md#fields).
+Not drawn yet: surface tallies, point detectors, each cell's own flux inside a
+cuvmsh voxel, and weight windows on a spherical mesh. Details: [Fields](../guide/cli.md#fields).
 
 ## Labels
 

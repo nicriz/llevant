@@ -51,7 +51,7 @@ llevant view                                  # its start screen: open a model f
 
 ## Fields
 
-`--field FILE` colours the cells by numbers. It accepts four kinds of file:
+`--field FILE` colours the cells by numbers. It accepts five kinds of file:
 
 - **A CSV file.** The first column is `cell`, `material`, `instance` (an id, as
   `locate` gives) or `path` (MCNP's repeated-structure notation,
@@ -64,6 +64,13 @@ llevant view                                  # its start screen: open a model f
   This is what the mesh would score without `out=cuv`; the errors are only estimates
   (they treat the cells as independent). Its `meshinfo` holds no values and is refused.
   Drawing each cell's own flux inside a voxel is not done yet.
+- **An MCNP mesh-based weight-window file** (WWINP, WWOUT or WWONE, on a
+  rectangular or cylindrical mesh, which the file itself places): the lower bounds of
+  one particle type. `--tally` is its MCNP particle number (1 neutron, 2 photon...;
+  default the first in the file), `--energy` and `--time` its energy group and time
+  bin, by index. Windows don't add up, so there is no `total` when there are several
+  groups, no `sum` and no `--error`. A bound of 0 (no weight-window game there) or
+  below is no value. Spherical meshes are not read.
 - **An MCTAL file**: F4, F6, F7 and F8 cell tallies, per cell, or per cell instance
   where bins are repeated-structure chains (`(8 < 7[1 0 0] < 3)`) or filled cells.
   - `--bin m=1` chooses a bin along the other dimensions (d, u, s, m, c), and

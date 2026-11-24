@@ -22,11 +22,13 @@ pub(crate) struct FieldArgs {
     /// as each voxel's flux: the mesh without out=cuv); or an MCNP MCTAL
     /// file (F4, F6, F7, F8
     /// cell tallies, per cell or, for repeated structures and filled cells,
-    /// per instance; bins as the model's input writes them).
+    /// per instance; bins as the model's input writes them); or an MCNP
+    /// mesh-based weight-window file (WWINP, WWOUT: the lower bounds of one
+    /// particle type, --tally its particle number, --energy its group).
     #[arg(help_heading = "Field", long)]
     field: Option<PathBuf>,
     /// Tally files: the tally number (default: the first; for MCTAL the
-    /// first cell tally).
+    /// first cell tally; for weight windows the MCNP particle number).
     #[arg(help_heading = "Field", long, requires = "field")]
     tally: Option<u32>,
     /// Tally files: energy bin, `total`, `sum` (of its bins) or an index from 0.

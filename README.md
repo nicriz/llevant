@@ -103,7 +103,7 @@ On a 425 k-cell fusion reactor model, on a 16-thread laptop
 | Fingerprints of cells and universes; model diffs | `fingerprint` | `Model::fingerprints` |
 | A universe (a filler) as a model of its own | `--universe` | `Model::universe` |
 | Cell instances: each place a cell occupies, numbered | `locate` | `Model::instances` |
-| Results over the geometry: values per cell, instance or mesh voxel (CSV, meshtal, MCTAL, D1SUNED cuvmsh) | `slice`/`render --field` | `llevant_scene::field` |
+| Results over the geometry: values per cell, instance or mesh voxel (CSV, meshtal, MCTAL, D1SUNED cuvmsh, mesh weight windows) | `slice`/`render --field` | `llevant_scene::field` |
 | An interactive viewer: 3D view and slice, picking, rules, cuts, fields, FMESH layout, card editing | `llevant-viewer`, `llevant view` | `crates/llevant-viewer` |
 | Python: models kept in memory, numpy batch queries, inline images, the viewer | `python -m llevant` | `crates/llevant-py` |
 

@@ -220,11 +220,13 @@ impl Field {
     /// `instance` or `path`; second the values, its header the name with
     /// the unit in brackets) or an MCNP meshtal file (exact meshes from
     /// the model's input, when it has their FMESH cards), D1SUNED cuvmsh
-    /// (`out=cuv`, as each voxel's flux) or MCTAL file (cell
+    /// (`out=cuv`, as each voxel's flux), MCTAL file (cell
     /// tallies, per cell or per instance, bins as the model's input writes
-    /// them): `tally` (default the first), `energy` and `time` (`"total"`
-    /// or an index), `bins` for MCTAL's other dimensions (`{"m": 1}`),
-    /// `error` for relative errors.
+    /// them) or mesh-based weight-window file (WWINP, WWOUT: the lower
+    /// bounds of one particle type, `tally` its MCNP particle number,
+    /// `energy` its group by index): `tally` (default the first), `energy`
+    /// and `time` (`"total"` or an index), `bins` for MCTAL's other
+    /// dimensions (`{"m": 1}`), `error` for relative errors.
     #[staticmethod]
     #[pyo3(signature = (model, path, *, tally = None, energy = "total", time = "total", bins = None, error = false))]
     #[allow(clippy::too_many_arguments)]

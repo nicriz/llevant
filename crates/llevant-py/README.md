@@ -37,7 +37,7 @@ m.slice(z=37, colour="material")        # an Image: shown inline in Jupyter, .sa
 m.render(direction=(1, 1, -0.5), hide=[12], gpu=True)
 m.volumes(h=2).by("material")           # volumes with an honest uncertainty
 m.check(h=2)                            # gaps and overlaps
-f = llevant.Field.read(m, "run.msht", tally=14)   # meshtal, MCTAL, D1SUNED cuvmsh, CSV per cell
+f = llevant.Field.read(m, "run.msht", tally=14)   # meshtal, MCTAL, D1SUNED cuvmsh, WWINP, CSV per cell
 m.slice(z=37, field=f)                  # results over the geometry
 ```
 

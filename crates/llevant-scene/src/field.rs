@@ -551,7 +551,32 @@ mod tallies {
     use super::{Bin, Field, TallyChoice, Values, OTHER_DIMS};
 
     pub use aci_tallies::common::Input;
-    pub use aci_tallies::Format;
+
+    use crate::wwinp::{self, Wwinp};
+
+    /// The formats of tally files: aci_tallies' and MCNP's mesh-based
+    /// weight-window files ([`crate::wwinp`]).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Format {
+        Meshtal,
+        Mctal,
+        Cuvmsh,
+        Meshinfo,
+        /// A mesh-based WWINP, WWOUT or WWONE: lower weight-window bounds
+        /// per particle type (as the tally), energy group and time bin.
+        Wwinp,
+    }
+
+    impl From<aci_tallies::Format> for Format {
+        fn from(f: aci_tallies::Format) -> Format {
+            match f {
+                aci_tallies::Format::Meshtal => Format::Meshtal,
+                aci_tallies::Format::Mctal => Format::Mctal,
+                aci_tallies::Format::Cuvmsh => Format::Cuvmsh,
+                aci_tallies::Format::Meshinfo => Format::Meshinfo,
+            }
+        }
+    }
 
     /// The format of the tally file at `path` from its first 64 kB (only
     /// that much is read): `None` for any other file.
@@ -561,7 +586,20 @@ mod tallies {
         std::fs::File::open(path)
             .and_then(|f| f.take(1 << 16).read_to_end(&mut head))
             .map_err(io(path))?;
-        Ok(aci_tallies::detect(&head))
+        Ok(match aci_tallies::detect(&head) {
+            Some(f) => Some(f.into()),
+            None if wwinp::is_wwinp(&head) => Some(Format::Wwinp),
+            None => None,
+        })
+    }
+
+    /// Size and modification time of a file, to tell when it changes.
+    type Stamp = (u64, Option<std::time::SystemTime>);
+
+    fn stamp(path: &Path) -> Option<Stamp> {
+        std::fs::metadata(path)
+            .ok()
+            .map(|m| (m.len(), m.modified().ok()))
     }
 
     /// The MCNP input at `path`, parsed once to open several tally files
@@ -602,6 +640,8 @@ mod tallies {
         Mctal(mctal::Reader),
         /// The cuvmsh, and the last mesh read as voxel fluxes.
         Cuv(cuv::Cuvmsh, Mutex<Option<Arc<meshtal::Tally>>>),
+        /// A weight-window file, read whole, and its stamp when read.
+        Wwinp(Wwinp, Option<Stamp>),
     }
 
     impl TallyFile {
@@ -614,7 +654,7 @@ mod tallies {
         pub fn open(path: &Path, input: Option<&Input>) -> Result<TallyFile> {
             let format = tally_format(path)?.ok_or_else(|| {
                 Error::Invalid(format!(
-                    "{}: neither a meshtal, an MCTAL nor a cuvmsh file",
+                    "{}: neither a meshtal, an MCTAL, a cuvmsh nor a weight-window file",
                     path.display()
                 ))
             })?;
@@ -645,6 +685,11 @@ mod tallies {
                         path.display()
                     )))
                 }
+                // The mesh is in the file whole: no input needed.
+                (Format::Wwinp, _) => {
+                    let before = stamp(path);
+                    Reader::Wwinp(Wwinp::read(path)?, before)
+                }
             };
             Ok(TallyFile {
                 path: path.to_path_buf(),
@@ -661,6 +706,7 @@ mod tallies {
                 Reader::Meshtal(_) => Format::Meshtal,
                 Reader::Mctal(_) => Format::Mctal,
                 Reader::Cuv(..) => Format::Cuvmsh,
+                Reader::Wwinp(..) => Format::Wwinp,
             }
         }
 
@@ -670,6 +716,7 @@ mod tallies {
                 Reader::Meshtal(r) => r.is_current(),
                 Reader::Mctal(r) => r.is_current(),
                 Reader::Cuv(r, _) => r.is_current(),
+                Reader::Wwinp(_, s) => s.is_some() && stamp(&self.path) == *s,
             }
         }
 
@@ -679,6 +726,7 @@ mod tallies {
                 Reader::Meshtal(r) => r.tallies().map(|t| t.id).collect(),
                 Reader::Mctal(r) => r.tallies().map(|t| t.id).collect(),
                 Reader::Cuv(r, _) => r.tallies().map(|t| t.id).collect(),
+                Reader::Wwinp(w, _) => w.particles.iter().map(|p| p.number).collect(),
             }
         }
 
@@ -733,6 +781,16 @@ mod tallies {
                             .map(|t| t.id),
                     }
                 }
+                Reader::Wwinp(w, _) => FileSummary {
+                    format: Format::Wwinp,
+                    code: "MCNP weight windows".to_string(),
+                    title: w.probid.trim().to_string(),
+                    histories: None,
+                    tallies: w.particles.iter().map(|p| wwinp_summary(w, p)).collect(),
+                    failed: Vec::new(),
+                    warnings: Vec::new(),
+                    default: w.particles.first().map(|p| p.number),
+                },
             }
         }
     }
@@ -1148,7 +1206,123 @@ mod tallies {
             Reader::Meshtal(r) => Ok((meshtal_field(r, choice, err)?, None)),
             Reader::Mctal(r) => mctal_field(m, r, choice, err).map(|(f, b)| (f, Some(b))),
             Reader::Cuv(r, last) => Ok((cuv_field(r, last, choice, err)?, None)),
+            Reader::Wwinp(w, _) => Ok((wwinp_field(w, choice)?, None)),
         }
+    }
+
+    /// A weight-window file's particle type, as a tally ([`TallySummary`]):
+    /// its number the tally's, its energy groups and time bins the axes.
+    fn wwinp_summary(w: &Wwinp, p: &wwinp::Particle) -> TallySummary {
+        let labels = |bounds: &[f64], unit: &str| -> Vec<String> {
+            let b = super::tick_label;
+            (0..bounds.len())
+                .map(|k| match k {
+                    0 => format!("< {}{unit}", b(bounds[0])),
+                    _ => format!("{}–{}{unit}", b(bounds[k - 1]), b(bounds[k])),
+                })
+                .collect()
+        };
+        let axis = |dim, name, bounds: &[f64], unit| AxisSummary {
+            dim,
+            name,
+            labels: labels(bounds, unit),
+            total: false,
+            cumulative: false,
+        };
+        let mut axes = Vec::new();
+        if p.groups() > 1 {
+            axes.push(axis('e', "energy", &p.energy_bounds, " MeV"));
+        }
+        if p.times() > 1 {
+            axes.push(axis('t', "time", &p.time_bounds, " sh"));
+        }
+        let (i, j, k) = w.geometry.dims();
+        TallySummary {
+            id: p.number,
+            kind: format!("WWINP:{}", p.symbol()),
+            comment: Some(format!("{} lower weight-window bounds", p.name())),
+            cells: i * j * k,
+            not_drawn: None,
+            notes: vec![
+                "a bound of 0 (no weight-window game there) or below is no value".to_string(),
+            ],
+            wants_input: false,
+            axes,
+            bins: Vec::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    /// The lower bounds of one particle type of a weight-window file, in one
+    /// energy group and time bin: `choice.tally` is the particle's MCNP
+    /// number (default the first in the file), `choice.energy` and
+    /// `choice.time` an index (or Total when there is only one). Windows
+    /// don't add up, so there is no sum; nor relative errors.
+    fn wwinp_field(w: &Wwinp, choice: &TallyChoice) -> Result<Field> {
+        let numbers = || {
+            w.particles
+                .iter()
+                .map(|p| format!("{} ({})", p.number, p.symbol()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let p = match choice.tally {
+            Some(id) => w.particle(id).ok_or_else(|| {
+                Error::Invalid(format!(
+                    "weight windows: no particle {id}; the file has {}",
+                    numbers()
+                ))
+            })?,
+            None => &w.particles[0],
+        };
+        if choice.error {
+            return Err(Error::Invalid(
+                "weight windows have no relative errors".to_string(),
+            ));
+        }
+        if let Some(k) = choice.other.iter().position(|&b| b != Bin::Total) {
+            return Err(Error::Invalid(format!(
+                "weight windows have no {} bins",
+                OTHER_DIMS[k]
+            )));
+        }
+        let pick = |bin: Bin, n: usize, what: &str| -> Result<usize> {
+            match bin {
+                Bin::Index(k) if k < n => Ok(k),
+                Bin::Total if n == 1 => Ok(0),
+                Bin::Index(k) => Err(Error::Invalid(format!(
+                    "weight windows ({}): {what} {k} of {n}",
+                    p.name()
+                ))),
+                _ => Err(Error::Invalid(format!(
+                    "weight windows ({}) have {n} {what}s and don't add up: give one, \
+                     0 to {}",
+                    p.name(),
+                    n - 1
+                ))),
+            }
+        };
+        let e = pick(choice.energy, p.groups(), "energy group")?;
+        let t = pick(choice.time, p.times(), "time bin")?;
+        let s = wwinp_summary(w, p);
+        let mut bins = Vec::new();
+        for (dim, k) in [('e', e), ('t', t)] {
+            if let Some(a) = s.axis(dim) {
+                bins.push(a.label(Bin::Index(k)));
+            }
+        }
+        let bins = if bins.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", bins.join(", "))
+        };
+        Field::mesh(
+            format!("WW lower bound ({}{bins})", p.symbol()),
+            "",
+            w.geometry.clone(),
+            w.values(p, e, t),
+            None,
+        )
     }
 
     /// The indices along `axis` whose values `bin` adds up: one, or for a

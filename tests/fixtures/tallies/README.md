@@ -12,3 +12,7 @@ which reads them and has the full set:
 - `d1suned/`: D1SUNED cell-under-voxel meshes (`out=cuv`), with their `README.md`.
 
 Each `.m` is the MCTAL file of the input with the same stem.
+
+Not from aci-tallies: `wwinp/cyl.wwout` is the mesh-based weight-window file (WWOUT, read as
+a WWINP) that MCNP 6.3 wrote for `wwinp/cyl.mcnp`: a cylindrical `(r, z, θ)` mesh of
+3 × 4 × 3 voxels off the origin, neutrons in two energy groups and photons in one.
