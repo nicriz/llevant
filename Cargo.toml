@@ -21,6 +21,9 @@ readme = "README.md"
 aci-tallies = "0.1.0"
 aci-tallies-geom = { version = "0.1.0", default-features = false }
 blake3 = "1.8"
+# MCNP 6.3 runtapes (HDF5), for FMESH tallies written with out=xdmf (llevant-scene):
+# pure Rust, read only, no HDF5 C library to build or ship.
+hdf5-reader = { version = "0.13", default-features = false }
 # The workspace's own crates: published together, at the workspace's version.
 llevant = { version = "0.1.0", path = "crates/llevant" }
 llevant-cli = { version = "0.1.0", path = "crates/llevant-cli" }

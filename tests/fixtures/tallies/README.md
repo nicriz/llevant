@@ -16,3 +16,8 @@ Each `.m` is the MCTAL file of the input with the same stem.
 Not from aci-tallies: `wwinp/cyl.wwout` is the mesh-based weight-window file (WWOUT, read as
 a WWINP) that MCNP 6.3 wrote for `wwinp/cyl.mcnp`: a cylindrical `(r, z, θ)` mesh of
 3 × 4 × 3 voxels off the origin, neutrons in two energy groups and photons in one.
+
+Not from aci-tallies either: `xdmf/` holds what MCNP 6.3 wrote for `xdmf/pencil_beam_xdmf.mcnp`,
+which is `pencil_beam_input.mcnp` with `OUT=XDMF` on every FMESH: the XDMF file
+`pencil_beam_xdmf.msht.xdmf` and the runtape `pencil_beam_xdmf.r.h5` (HDF5) it points to, which
+holds the values (`/results/mesh_tally`). The same meshes and scores as `pencil_beam_input.msht`.

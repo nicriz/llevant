@@ -16,6 +16,7 @@ categories = ["science", "simulation"]
 aci-tallies = { workspace = true, optional = true }
 aci-tallies-geom.workspace = true
 blake3.workspace = true
+hdf5-reader = { workspace = true, optional = true }
 llevant.workspace = true
 log.workspace = true
 memchr.workspace = true
@@ -28,8 +29,9 @@ serde = { version = "1", features = ["derive"], optional = true }
 [features]
 # `Hiding` as in the viewer's view file.
 serde = ["dep:serde"]
-# Fields read from MCNP tally files (meshtal and MCTAL).
-tallies = ["dep:aci-tallies"]
+# Fields read from MCNP tally files (meshtal, MCTAL, cuvmsh, weight windows and
+# XDMF mesh tallies, whose values are in the HDF5 runtape).
+tallies = ["dep:aci-tallies", "dep:hdf5-reader"]
 
 [lints]
 workspace = true

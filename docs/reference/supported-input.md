@@ -50,6 +50,7 @@ against MCNP itself ([how](../mcnp-behaviour.md)).
 |---|---|
 | CSV | values per cell, material, cell instance or repeated-structure path |
 | MCNP meshtal (FMESH) | the mesh, exactly as the FMESH card in the input places it, `TR=` included |
+| MCNP 6.3 FMESH `out=xdmf` (the `.xdmf` file or its HDF5 runtape) | the mesh, exactly as the runtape places it, `TR=` included; results and relative errors per energy and time bin |
 | D1SUNED cuvmsh (`out=cuv`) | each voxel's flux |
 | MCTAL | F4, F6, F7 and F8 cell tallies, per cell or per cell instance |
 | MCNP mesh-based WWINP / WWOUT / WWONE | the lower weight-window bounds of one particle type, energy group and time bin, on the file's rectangular or cylindrical mesh |

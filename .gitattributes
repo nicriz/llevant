@@ -4,3 +4,6 @@
 
 # Third-party file, kept byte for byte.
 crates/llevant-viewer/assets/LICENSE-IBM-Plex.txt -text
+
+# HDF5 files (MCNP runtapes in the tally fixtures): binary.
+*.h5 binary

@@ -34,3 +34,5 @@ pub mod query;
 pub mod source;
 pub mod store;
 pub mod wwinp;
+#[cfg(feature = "tallies")]
+pub mod xdmf;

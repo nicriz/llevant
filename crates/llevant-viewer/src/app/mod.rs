@@ -832,7 +832,8 @@ fn opened_scene(s: &Scene) -> Scene {
 }
 
 /// Whether a file dropped on the window holds a field rather than a model:
-/// a CSV file, or a tally file (meshtal, MCTAL, D1SUNED cuvmsh or weight windows, by name
+/// a CSV file, or a tally file (meshtal, XDMF mesh tallies or their runtape, MCTAL,
+/// D1SUNED cuvmsh or weight windows, by name
 /// or by its first bytes; a meshinfo too, which the fields panel refuses,
 /// saying to open its cuvmsh).
 fn is_field_file(p: &std::path::Path) -> bool {

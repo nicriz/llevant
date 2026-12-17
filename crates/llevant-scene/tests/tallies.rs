@@ -721,3 +721,178 @@ fn weight_windows_on_their_mesh() {
         assert!(e.contains(why), "{e}");
     }
 }
+
+/// FMESH tallies written with `out=xdmf` (`xdmf/`): the meshes of
+/// `pencil_beam_input.mcnp`, in the runtape of MCNP 6.3. From the XDMF file
+/// or the runtape itself, and without the input, each is the mesh the
+/// meshtal and the input give, with the same results and errors, bin by bin
+/// (the meshtal prints five digits).
+#[test]
+fn xdmf_mesh_tallies_match_the_meshtal() {
+    use llevant_scene::field::read_input;
+    let input = fixture("pencil_beam_input.mcnp");
+    let m = Model::load(&input, &Options::default(), None).unwrap();
+    let msht = TallyFile::open(
+        &fixture("pencil_beam_input.msht"),
+        Some(&read_input(&input).unwrap()),
+    )
+    .unwrap();
+    let xdmf = fixture("xdmf/pencil_beam_xdmf.msht.xdmf");
+    let runtape = fixture("xdmf/pencil_beam_xdmf.r.h5");
+    for path in [&xdmf, &runtape] {
+        assert_eq!(
+            llevant_scene::field::tally_format(path).unwrap(),
+            Some(Format::Xdmf)
+        );
+    }
+    let file = TallyFile::open(&xdmf, None).unwrap();
+    assert_eq!(file.format(), Format::Xdmf);
+    assert!(file.is_current());
+    let direct = TallyFile::open(&runtape, None).unwrap();
+    assert_eq!(file.tallies(), direct.tallies());
+
+    let s = file.summary();
+    let ms = msht.summary();
+    assert!(s.code.ends_with(" 6.3.0"), "{}", s.code);
+    assert!(
+        s.title.starts_with("Pencil beam through void"),
+        "{}",
+        s.title
+    );
+    assert_eq!(s.histories, Some(100.0));
+    assert_eq!(s.default, Some(2004));
+    // FMESH2104: a cylinder under a mirroring TR=, which no geometry holds.
+    assert_eq!(s.failed.len(), 1);
+    assert_eq!(s.failed[0].0, 2104);
+    assert!(s.failed[0].1.contains("reflection"), "{:?}", s.failed);
+    let ids: Vec<u32> = ms
+        .tallies
+        .iter()
+        .map(|t| t.id)
+        .filter(|&id| id != 2104)
+        .collect();
+    assert_eq!(file.tallies(), ids);
+    for t in &s.tallies {
+        let mt = ms.tally(t.id).unwrap();
+        assert_eq!(t.kind, mt.kind);
+        assert_eq!(t.comment, mt.comment);
+        assert_eq!(t.cells, mt.cells);
+        assert!(!t.wants_input);
+        assert_eq!(t.axes.len(), mt.axes.len(), "tally {}", t.id);
+        for (a, b) in t.axes.iter().zip(&mt.axes) {
+            assert_eq!(
+                (a.dim, a.total, a.labels.len()),
+                (b.dim, b.total, b.labels.len())
+            );
+        }
+    }
+    assert_eq!(s.tally(2064).unwrap().kind, "*FMESH2064:neutron");
+    let e = s.tally(2054).unwrap().axis('e').unwrap();
+    assert_eq!((e.labels.len(), e.total), (6, true));
+    assert_eq!(s.tally(2054).unwrap().axis('t').unwrap().labels.len(), 3);
+
+    let mesh = |file: &TallyFile, choice: &TallyChoice| {
+        let f = tally_field(&m, file, choice).unwrap();
+        let Values::Mesh(mesh) = f.values else {
+            panic!("tally {:?}: not a mesh", choice.tally)
+        };
+        (f.unit, mesh)
+    };
+    let mut compared = 0;
+    for &id in &ids {
+        let t = s.tally(id).unwrap();
+        let bins = |dim| {
+            let mut b = vec![Bin::Total];
+            if let Some(a) = t.axis(dim) {
+                b = (0..a.labels.len()).map(Bin::Index).collect();
+                b.push(Bin::Total);
+                b.push(Bin::Sum);
+            }
+            b
+        };
+        for energy in bins('e') {
+            for time in bins('t') {
+                for error in [false, true] {
+                    let choice = TallyChoice {
+                        tally: Some(id),
+                        energy,
+                        time,
+                        error,
+                        ..TallyChoice::default()
+                    };
+                    // Every history is the same ray: the errors are 0 but for
+                    // round-off, which the meshtal prints as 0.
+                    let slack = if error { 1e-6 } else { 0.0 };
+                    let (ua, a) = mesh(&file, &choice);
+                    let (ub, b) = mesh(&msht, &choice);
+                    let (_, c) = mesh(&direct, &choice);
+                    assert_eq!(ua, ub, "{choice:?}");
+                    assert_eq!(a.geometry.dims(), b.geometry.dims(), "{choice:?}");
+                    assert_eq!(a.geometry, c.geometry);
+                    assert_eq!(a.values.len(), c.values.len());
+                    for v in 0..a.values.len() {
+                        let (p, q) = (a.geometry.voxel_center(v), b.geometry.voxel_center(v));
+                        assert!(
+                            (0..3).all(|i| (p[i] - q[i]).abs() < 1e-9),
+                            "tally {id} voxel {v}: {p:?} here, {q:?} in the meshtal"
+                        );
+                        let (x, y) = (a.values[v], b.values[v]);
+                        assert!(
+                            (x.is_nan() && y.is_nan())
+                                || (x - y).abs() <= 1e-5 * x.abs().max(y.abs()) + slack,
+                            "{choice:?} voxel {v}: {x} here, {y} in the meshtal"
+                        );
+                        assert_eq!(x.to_bits(), c.values[v].to_bits());
+                    }
+                    compared += 1;
+                }
+            }
+        }
+    }
+    assert!(compared > 50, "{compared}");
+    // Something scored: the beam crosses every mesh.
+    for &id in &ids {
+        let choice = TallyChoice {
+            tally: Some(id),
+            ..s.tally(id).unwrap().choice()
+        };
+        let (unit, mesh) = mesh(&file, &choice);
+        assert!(mesh.values.iter().any(|&v| v > 0.0), "tally {id}");
+        let want = if id == 2064 { "MeV/cm²" } else { "1/cm²" };
+        assert_eq!(unit, want);
+    }
+
+    for (choice, why) in [
+        (
+            TallyChoice {
+                tally: Some(2104),
+                ..TallyChoice::default()
+            },
+            "reflection",
+        ),
+        (
+            TallyChoice {
+                tally: Some(1),
+                ..TallyChoice::default()
+            },
+            "no mesh tally 1; it has 2004, 2014",
+        ),
+        (
+            TallyChoice {
+                tally: Some(2054),
+                energy: Bin::Index(6),
+                ..TallyChoice::default()
+            },
+            "energy group 6 of 6",
+        ),
+    ] {
+        let e = tally_field(&m, &file, &choice).unwrap_err().to_string();
+        assert!(e.contains(why), "{e}");
+    }
+    // An HDF5 file without mesh tallies says what it lacks.
+    let e = TallyFile::open(&fixture("xdmf/pencil_beam_xdmf.mcnp"), None)
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(e.contains("neither"), "{e}");
+}

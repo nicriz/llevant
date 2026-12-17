@@ -51,7 +51,7 @@ llevant view                                  # its start screen: open a model f
 
 ## Fields
 
-`--field FILE` colours the cells by numbers. It accepts five kinds of file:
+`--field FILE` colours the cells by numbers. It accepts six kinds of file:
 
 - **A CSV file.** The first column is `cell`, `material`, `instance` (an id, as
   `locate` gives) or `path` (MCNP's repeated-structure notation,
@@ -59,6 +59,13 @@ llevant view                                  # its start screen: open a model f
   as its header (`dose [Sv/h]`).
 - **An MCNP meshtal file**, with `--tally`, `--energy`, `--time` and `--error`. The
   mesh is the exact one of the FMESH card in the model's input, `TR=` included.
+- **MCNP 6.3 mesh tallies written with `out=xdmf`** (the only FMESH output MCNP keeps
+  besides `none`): the `.xdmf` file (`meshtal.xdmf`, `<name>.msht.xdmf`) or the runtape
+  it points to (`runtpe.h5`, `<name>.r.h5`), where the values are. The same options as
+  a meshtal. The runtape places each mesh exactly, `TR=` included, so the input is not
+  needed. Meshes that no geometry can hold (a cylinder under a mirroring `TR=`) are
+  listed as not read. Values that are not a flux per cm² (an `FM` multiplier, `DE`/`DF`,
+  source or current tallies) are drawn without a unit.
 - **A D1SUNED cuvmsh** (an FMESH with `out=cuv`), with the same options as a meshtal:
   each voxel's flux, made from its cells' fluxes weighted by their share of its volume.
   This is what the mesh would score without `out=cuv`; the errors are only estimates

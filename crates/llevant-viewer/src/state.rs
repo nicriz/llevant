@@ -344,7 +344,8 @@ impl Radial {
 }
 
 /// Where a field's numbers come from: a CSV file (per cell, material,
-/// instance or MCNP path) or a tally file (meshtal, MCTAL, cuvmsh or weight windows) and which of
+/// instance or MCNP path) or a tally file (meshtal, XDMF mesh tallies, MCTAL, cuvmsh or
+/// weight windows) and which of
 /// its tallies and bins.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FieldSource {

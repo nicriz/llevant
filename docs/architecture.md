@@ -126,8 +126,10 @@ Planned, not built yet:
 | `tools/release.sh` | Raises the version for a release: workspace version, pins, `Cargo.lock` (`docs/CONTRIBUTING.md`, "Releases") | — |
 
 migjorn, the MCNP parser, and aci-tallies (mesh geometry and the meshtal, MCTAL and
-D1SUNED cell-under-voxel readers) come from crates.io. The tally files the tests read
-(MCNP output) are copies of aci-tallies' fixtures, in `tests/fixtures/tallies`.
+D1SUNED cell-under-voxel readers) come from crates.io; so does hdf5-reader (pure Rust),
+which reads the MCNP 6.3 runtapes of FMESH tallies written with `out=xdmf`
+(`llevant_scene::xdmf`). The tally files the tests read (MCNP output) are copies of
+aci-tallies' fixtures, in `tests/fixtures/tallies`, and MCNP 6.3 runs of our own there.
 
 ## Rules
 

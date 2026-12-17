@@ -508,7 +508,9 @@ class Field:
         """A field from a file: a CSV file (first column `cell`, `material`,
         `instance` or `path`; second the values, its header the name with
         the unit in brackets) or an MCNP meshtal file (exact meshes from
-        the model's input, when it has their FMESH cards), D1SUNED cuvmsh
+        the model's input, when it has their FMESH cards), MCNP 6.3 FMESH
+        tallies written with `out=xdmf` (the `.xdmf` file or its runtape:
+        exact meshes without the input), D1SUNED cuvmsh
         (`out=cuv`, as each voxel's flux), MCTAL file (cell
         tallies, per cell or per instance, bins as the model's input writes
         them) or mesh-based weight-window file (WWINP, WWOUT: the lower

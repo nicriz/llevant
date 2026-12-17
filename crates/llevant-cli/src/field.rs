@@ -18,7 +18,9 @@ pub(crate) struct FieldArgs {
     /// notation, `12 < 100[1 0 0] < 5`) and whose second holds the values
     /// (its header is the name, `dose [Sv/h]`); an MCNP meshtal file
     /// (FMESH tallies, on their mesh: exact, with TR=, when the model's
-    /// input has the FMESH card); a D1SUNED cuvmsh (FMESH with out=cuv,
+    /// input has the FMESH card); MCNP 6.3 FMESH tallies written with
+    /// out=xdmf (the .xdmf file or the runtape it points to: exact meshes,
+    /// with TR=, no input needed); a D1SUNED cuvmsh (FMESH with out=cuv,
     /// as each voxel's flux: the mesh without out=cuv); or an MCNP MCTAL
     /// file (F4, F6, F7, F8
     /// cell tallies, per cell or, for repeated structures and filled cells,

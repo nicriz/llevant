@@ -145,7 +145,8 @@ the table can be saved as CSV.
 
 ## Tally results
 
-Drop a meshtal, MCTAL or CSV file on the window, or **Results → Fields → Open
+Drop a meshtal, MCTAL or CSV file, or the `.xdmf` file (or runtape) of FMESH tallies
+written with `out=xdmf`, on the window, or **Results → Fields → Open
 field…**. Choose the tally and its bins; the values are drawn over the cells in both
 views, with a colour bar. **Style…** sets the colours, the scale and the legend.
 Double-click a point to read the value there.

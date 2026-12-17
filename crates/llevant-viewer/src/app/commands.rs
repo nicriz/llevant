@@ -124,12 +124,13 @@ impl ViewerApp {
                 Command::OpenFieldDialog => {
                     let mut d = rfd::FileDialog::new()
                         .set_title(
-                            "Open a field: values per cell (CSV) or an MCNP meshtal, MCTAL, cuvmsh or weight-window file",
+                            "Open a field: values per cell (CSV) or an MCNP meshtal, XDMF mesh tallies, MCTAL, cuvmsh or weight-window file",
                         )
                         .add_filter(
                             "CSV, meshtal or MCTAL",
                             &["csv", "msht", "meshtal", "m", "mctal", "mctl", "txt"],
                         )
+                        .add_filter("FMESH out=xdmf (XDMF or runtape)", &["xdmf", "h5"])
                         .add_filter("Weight windows (WWINP, WWOUT)", &["e", "wwinp", "wwout", "wwone"])
                         .add_filter("Any file", &["*"]);
                     if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {

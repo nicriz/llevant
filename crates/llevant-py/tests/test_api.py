@@ -445,6 +445,33 @@ def test_mctal_fields():
         llevant.Field.read(m, mctal, tally=2)
 
 
+def test_xdmf_fields():
+    """FMESH tallies written with out=xdmf: the meshtal's values, from the
+    runtape alone (the XDMF file points to it), along the pencil beam."""
+    fixtures = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "tallies"
+    m = llevant.load(fixtures / "pencil_beam_input.mcnp")
+    pos = np.array([-56.3597402157, -26.9768830971, -30.9828571187])
+    beam = np.array([0.8151391459, 0.3668126157, 0.4483265303])
+    for tally in (2004, 2034, 2064):
+        x = llevant.Field.read(m, fixtures / "xdmf" / "pencil_beam_xdmf.msht.xdmf", tally=tally)
+        h = llevant.Field.read(m, fixtures / "xdmf" / "pencil_beam_xdmf.r.h5", tally=tally)
+        t = llevant.Field.read(m, fixtures / "pencil_beam_input.msht", tally=tally)
+        assert x.kind == "mesh" and x.unit == t.unit
+        scored = 0
+        for s in np.arange(0.0, 120.0, 0.37):
+            p = pos + s * beam
+            a, b = x.value(*p), t.value(*p)
+            assert h.value(*p) == a
+            if b is None:
+                assert a is None
+            else:
+                assert a == pytest.approx(b, rel=1e-5)
+                scored += a > 0
+        assert scored > 10, tally
+    with pytest.raises(ValueError, match="reflection"):
+        llevant.Field.read(m, fixtures / "xdmf" / "pencil_beam_xdmf.r.h5", tally=2104)
+
+
 def test_universe_alone():
     m = llevant.load(MODELS / "universes.i")
     assert m.problem_box is not None and m.cut_cell is None

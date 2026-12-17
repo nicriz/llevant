@@ -562,6 +562,7 @@ fn tally(
                         llevant_scene::field::Format::Meshtal
                             | llevant_scene::field::Format::Cuvmsh
                             | llevant_scene::field::Format::Wwinp
+                            | llevant_scene::field::Format::Xdmf
                     ) {
                         "voxels"
                     } else {

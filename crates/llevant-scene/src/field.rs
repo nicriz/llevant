@@ -420,8 +420,9 @@ fn split_csv(line: &str) -> Vec<String> {
     out
 }
 
-/// A field from a file: an MCNP tally file, meshtal, MCTAL or D1SUNED
-/// cuvmsh (by its contents, [`tally_format`]; [`read_tallies`], with
+/// A field from a file: an MCNP tally file, meshtal, MCTAL, D1SUNED
+/// cuvmsh, XDMF mesh tallies or weight windows (by its contents,
+/// [`tally_format`]; [`read_tallies`], with
 /// `input` for what the file leaves out), or else a CSV file
 /// ([`read_csv`]).
 pub fn read(m: &Model, path: &Path, input: Option<&Path>, choice: &TallyChoice) -> Result<Field> {
@@ -553,6 +554,7 @@ mod tallies {
     pub use aci_tallies::common::Input;
 
     use crate::wwinp::{self, Wwinp};
+    use crate::xdmf::{self, MeshTallies};
 
     /// The formats of tally files: aci_tallies' and MCNP's mesh-based
     /// weight-window files ([`crate::wwinp`]).
@@ -565,6 +567,10 @@ mod tallies {
         /// A mesh-based WWINP, WWOUT or WWONE: lower weight-window bounds
         /// per particle type (as the tally), energy group and time bin.
         Wwinp,
+        /// MCNP 6.3 mesh tallies written with `out=xdmf`: the runtape
+        /// (HDF5) that holds them, or the XDMF file that points into it
+        /// ([`crate::xdmf`]).
+        Xdmf,
     }
 
     impl From<aci_tallies::Format> for Format {
@@ -589,6 +595,7 @@ mod tallies {
         Ok(match aci_tallies::detect(&head) {
             Some(f) => Some(f.into()),
             None if wwinp::is_wwinp(&head) => Some(Format::Wwinp),
+            None if xdmf::is_xdmf(&head) || xdmf::is_hdf5(&head) => Some(Format::Xdmf),
             None => None,
         })
     }
@@ -642,6 +649,8 @@ mod tallies {
         Cuv(cuv::Cuvmsh, Mutex<Option<Arc<meshtal::Tally>>>),
         /// A weight-window file, read whole, and its stamp when read.
         Wwinp(Wwinp, Option<Stamp>),
+        /// Mesh tallies in a runtape, indexed, and the runtape's stamp then.
+        Xdmf(MeshTallies, Option<Stamp>),
     }
 
     impl TallyFile {
@@ -654,7 +663,8 @@ mod tallies {
         pub fn open(path: &Path, input: Option<&Input>) -> Result<TallyFile> {
             let format = tally_format(path)?.ok_or_else(|| {
                 Error::Invalid(format!(
-                    "{}: neither a meshtal, an MCTAL, a cuvmsh nor a weight-window file",
+                    "{}: neither a meshtal, an MCTAL, a cuvmsh, an XDMF mesh tally nor a \
+                     weight-window file",
                     path.display()
                 ))
             })?;
@@ -690,6 +700,12 @@ mod tallies {
                     let before = stamp(path);
                     Reader::Wwinp(Wwinp::read(path)?, before)
                 }
+                // The runtape places the meshes exactly: no input needed.
+                (Format::Xdmf, _) => {
+                    let tallies = MeshTallies::open(path)?;
+                    let before = stamp(&tallies.runtape);
+                    Reader::Xdmf(tallies, before)
+                }
             };
             Ok(TallyFile {
                 path: path.to_path_buf(),
@@ -707,6 +723,7 @@ mod tallies {
                 Reader::Mctal(_) => Format::Mctal,
                 Reader::Cuv(..) => Format::Cuvmsh,
                 Reader::Wwinp(..) => Format::Wwinp,
+                Reader::Xdmf(..) => Format::Xdmf,
             }
         }
 
@@ -717,6 +734,7 @@ mod tallies {
                 Reader::Mctal(r) => r.is_current(),
                 Reader::Cuv(r, _) => r.is_current(),
                 Reader::Wwinp(_, s) => s.is_some() && stamp(&self.path) == *s,
+                Reader::Xdmf(x, s) => s.is_some() && stamp(&x.runtape) == *s,
             }
         }
 
@@ -727,6 +745,7 @@ mod tallies {
                 Reader::Mctal(r) => r.tallies().map(|t| t.id).collect(),
                 Reader::Cuv(r, _) => r.tallies().map(|t| t.id).collect(),
                 Reader::Wwinp(w, _) => w.particles.iter().map(|p| p.number).collect(),
+                Reader::Xdmf(x, _) => x.tallies.iter().map(|t| t.info.id).collect(),
             }
         }
 
@@ -790,6 +809,24 @@ mod tallies {
                     failed: Vec::new(),
                     warnings: Vec::new(),
                     default: w.particles.first().map(|p| p.number),
+                },
+                Reader::Xdmf(x, _) => FileSummary {
+                    format: Format::Xdmf,
+                    code: x.code.clone(),
+                    title: x.title.clone(),
+                    histories: x.histories,
+                    tallies: x
+                        .tallies
+                        .iter()
+                        .map(|t| {
+                            let mut s = meshtal_summary(&t.info);
+                            s.notes.extend(t.notes.iter().cloned());
+                            s
+                        })
+                        .collect(),
+                    failed: x.failed.clone(),
+                    warnings: Vec::new(),
+                    default: x.tallies.first().map(|t| t.info.id),
                 },
             }
         }
@@ -1207,6 +1244,7 @@ mod tallies {
             Reader::Mctal(r) => mctal_field(m, r, choice, err).map(|(f, b)| (f, Some(b))),
             Reader::Cuv(r, last) => Ok((cuv_field(r, last, choice, err)?, None)),
             Reader::Wwinp(w, _) => Ok((wwinp_field(w, choice)?, None)),
+            Reader::Xdmf(x, _) => Ok((xdmf_field(x, choice)?, None)),
         }
     }
 
@@ -1323,6 +1361,40 @@ mod tallies {
             w.values(p, e, t),
             None,
         )
+    }
+
+    /// A mesh tally of a runtape written with `out=xdmf`, as a meshtal's
+    /// ([`mesh_field`]); values that are not a flux per cm² (FM, DE/DF,
+    /// source or current tallies) get no unit.
+    fn xdmf_field(x: &MeshTallies, choice: &TallyChoice) -> Result<Field> {
+        let t = match choice.tally {
+            Some(id) => x.tally(id).ok_or_else(|| {
+                if let Some((_, why)) = x.failed.iter().find(|f| f.0 == id) {
+                    return Error::Invalid(format!(
+                        "{}: mesh tally {id}: {why}",
+                        x.runtape.display()
+                    ));
+                }
+                let ids: Vec<String> = x.tallies.iter().map(|t| t.info.id.to_string()).collect();
+                Error::Invalid(format!(
+                    "{}: no mesh tally {id}; it has {}",
+                    x.runtape.display(),
+                    if ids.is_empty() {
+                        "none".to_string()
+                    } else {
+                        ids.join(", ")
+                    }
+                ))
+            })?,
+            None => x.tallies.first().ok_or_else(|| {
+                Error::Invalid(format!("{}: no mesh tallies", x.runtape.display()))
+            })?,
+        };
+        let mut f = mesh_field(&t.info, choice, |e, k| x.read_bin(t.info.id, e, k))?;
+        if t.not_per_cm2 && !choice.error {
+            f.unit.clear();
+        }
+        Ok(f)
     }
 
     /// The indices along `axis` whose values `bin` adds up: one, or for a
